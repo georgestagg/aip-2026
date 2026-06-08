@@ -1,0 +1,7 @@
+project:
+  title: "Effective Agents: A Builder's Guide to Working with AI"
+
+format:
+  revealjs:
+    theme: [default, styles.scss]
+    logo: assets/posit.svg

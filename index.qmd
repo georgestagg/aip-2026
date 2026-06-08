@@ -1,0 +1,786 @@
+---
+title: "Effective Agents:"
+subtitle: "A Builder's Guide to Working with AI"
+author: "George Stagg"
+---
+
+## Posit Assistant
+
+<script src="arrows.js"></script>
+
+![](assets/eda-conversation.webp){width="90%" fig-align="center"}
+
+<https://pos.it/assistant>
+
+## Posit Assistant
+
+![](assets/positron.png){width="90%" fig-align="center"}
+
+<https://pos.it/assistant>
+
+## Building an AI agent
+
+### Use an Agent SDK
+
+::: {style="display: flex; justify-content: center; align-items: center; gap: 3rem; text-align: center; padding-bottom: 1rem;"}
+![Copilot SDK](assets/copilot.png){height="120px"}\
+Copilot SDK
+
+![Anthropic Agent SDK](assets/anthropic.svg){height="120px"}\
+Anthropic Agent SDK
+:::
+
+:::: {.pros-cons}
+::: {}
+- ✅ Pre-built agent and tools
+- ✅ Easy to set up
+- ✅ Existing integrations
+:::
+::: {}
+- ❌ Vendor lock-in
+- ❌ Hard to customise
+:::
+::::
+
+
+## Building an AI agent
+
+::: {style="padding-bottom: 2rem;"}
+<h3>Build your own!</h3>
+:::
+
+::: {style="display: flex; justify-content: center; align-items: center; gap: 2rem;"}
+![ellmer](assets/ellmer.png){height="200px"}
+![chatlas](assets/chatlas.png){height="200px"}
+![Vercel AI SDK](assets/vercel.png){height="160px"}
+:::
+
+* R: [ellmer]{.emphasis} <https://ellmer.tidyverse.org>
+* Python: [chatlas]{.emphasis} <https://posit-dev.github.io/chatlas/>
+* JavaScript: [Vercel AI SDK]{.emphasis} <https://ai-sdk.dev>
+
+# Fundamentals
+
+How LLMs work at the API level
+
+## Example request
+
+![](assets/input-box.png){width="90%" style="padding-top: 2rem;" fig-align="center"}
+
+
+## Example request
+
+Anthropic Messages API:
+
+```json
+{
+    "model": "claude-sonnet-4-7",
+    "messages": [
+        {"role": "system", "content": "You are a helpful assistant."},
+        {"role": "user", "content": "Hello, World!"}
+    ]
+}
+```
+
+## Example response
+
+Anthropic Messages API:
+
+```json
+{
+  "id": "msg_01XFDUDYJgAACzvnptvVoYEL",
+  "type": "message",
+  "role": "assistant",
+  "content": [
+    {
+      "type": "text",
+      "text": "Hello!"
+    }
+  ],
+  "model": "claude-sonnet-4-7",
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {
+    "input_tokens": 12,
+    "output_tokens": 6
+  }
+}
+```
+
+## Example follow-up
+
+```json
+{
+    "model": "claude-sonnet-4-7",
+    "messages": [
+        {"role": "system", "content": "You are a helpful assistant."},
+        {"role": "user", "content": "Hello, World!"},
+        {"role": "assistant", "content": "Hello!"},
+        {"role": "user", "content": "How are you?"}
+    ]
+}
+```
+
+. . .
+
+LLM messages APIs are [stateless]{.emphasis}. Each request must include the full conversation history.
+
+## Example follow-up
+
+```{.json}
+{{< include long-conversation.json >}}
+```
+
+. . .
+
+* [Append only]{.emphasis} - only the end of the structure changes as the conversation progresses.
+
+## Tool calling request
+
+
+```{.json code-line-numbers="2-13"}
+{
+  "tools": [
+    {
+      "name": "read",
+      "description": "Read a file from the system.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "filename": {"type": "string"}
+        }
+      }
+    }
+  ],
+  "messages": [
+    {"role": "system", "content": "You are a helpful assistant."},
+    {"role": "user", "content": "What is in `penguins.qmd`?"},
+  ]
+}
+```
+
+---
+
+## A full agent turn
+
+```json
+{
+  "messages": [
+    {"role": "system", "content": "You are a helpful assistant."},
+    {"role": "user", "content": "What is in `penguins.qmd`?"},
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "I'll check the file for you."
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_01A09q90qw90lq917835lq9",
+          "name": "read",
+          "input": { "filename": "penguins.qmd" }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+          "content": "[...]"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": "It's an analysis of the penguins dataset in Quarto."
+    },
+  ]
+}
+```
+
+---
+
+:::::: {.turn-box .agent-loop .agent-loop-small}
+[Agent Loop]{.turn-label}
+
+::::: {.agent-columns}
+
+:::: {.agent-col}
+::: {.turn-box .system-prompt-box}
+[Setup]{.turn-label}
+
+::: {.msg-box .msg-model}
+**model** — claude-sonnet-4-7
+:::
+
+::: {.msg-box .msg-options}
+**options** — caching, beta features, ...
+:::
+
+::: {.msg-box .msg-system}
+**system** — You are a helpful assistant.
+:::
+
+::: {.msg-box .msg-tools}
+**tools** — read, write, ...
+:::
+
+
+:::
+::::
+
+:::: {.agent-col}
+::: {.turn-box}
+[Turn 1]{.turn-label}
+
+::: {.msg-box .msg-user}
+**user** — What is in `penguins.qmd`?
+:::
+
+::: {.msg-box .msg-assistant}
+**assistant** — I'll check the file for you.
+:::
+
+::: {.msg-box .msg-tool-use}
+**tool** — read("penguins.qmd")
+:::
+
+::: {.msg-box .msg-tool-result}
+**result** — [file contents]
+:::
+
+::: {.msg-box .msg-assistant}
+**assistant** — It's an analysis of the penguins dataset.
+:::
+
+:::
+::::
+
+:::: {.agent-col}
+::: {.turn-box}
+[Turn 2]{.turn-label}
+
+::: {.msg-box .msg-user}
+**user** — What are the main conclusions?
+:::
+
+[⋮]{style="display: block; text-align: center; font-size: 1.5em; color: #999;"}
+
+:::
+::::
+
+:::::
+
+::::::
+
+## Learnings building Posit Assistant
+
+![](assets/posit-assistant.png){width="90%" fig-align="center" style="border-radius: 20px;"}
+
+# Claude is a liar {style="text-align: center;"}
+
+---
+
+* Posit Assistant shows plots to the model via [vision]{.emphasis}.
+* On several occasions we have thought Claude can see plots, only to find out later that it cannot.
+
+## {.no-title}
+
+![](assets/image.png)
+
+## Bluffbench
+
+<a href="https://posit.co/blog/introducing-bluffbench" target="_blank" class="embed-scroll">
+<img src="assets/bluffbench.png">
+</a>
+
+## [Always]{.emphasis} check the raw messages
+
+. . .
+
+::: {.callout-warning style="margin-top: 5rem;"}
+## Warning
+Do not trust what an agent says about its own conversation history or behaviour. LLMs are poor at introspection.
+:::
+
+. . .
+
+::: {.callout-tip style="margin-top: 5rem;"}
+## Top Tip
+Learn how to use MITM (man-in-the-middle) proxy tools. Proxyman, Charles, `mitmproxy`, ...
+:::
+
+## Caching
+
+* Many providers offer caching for messages API
+
+* For some providers ~90% discount on cache hits!
+
+. . .
+
+* OpenAI - Automatic caching\
+  [🔗&nbsp;&nbsp;[developers.openai.com/api/docs/guides/prompt-caching](https://developers.openai.com/api/docs/guides/prompt-caching)]{style="font-size: 0.5em;"}
+* Anthropic - Manual cache control markers\
+  [🔗&nbsp;&nbsp;[platform.claude.com/docs/en/build-with-claude/prompt-caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)]{style="font-size: 0.5em;"}
+
+---
+
+:::::::: {.turn-box .agent-loop .agent-loop-small}
+[Agent Loop]{.turn-label}
+
+::::::: {.agent-columns}
+
+:::::: {.agent-col}
+::::: {.turn-box .system-prompt-box}
+[Setup]{.turn-label}
+
+
+::: {.msg-box .msg-model}
+**model** — claude-sonnet-4-7
+:::
+
+::: {.msg-box .msg-options}
+**options** — caching, beta features, ...
+:::
+
+::: {.msg-box .msg-system}
+**system** — You are a helpful assistant.
+
+[↳ "cache_control": <br>&nbsp;&nbsp;{ "type": "ephemeral", "ttl": "1h" }]{.cache-bp .cache-1h}
+:::
+
+::: {.msg-box .msg-tools}
+**tools** — read, write, ...
+:::
+
+:::::
+::::::
+
+:::::: {.agent-col}
+::::: {.turn-box}
+[Turn 1]{.turn-label}
+
+::: {.msg-box .msg-user}
+**user** — Hello, World!
+
+[↳ "cache_control": <br>&nbsp;{ "type": "ephemeral", "ttl": "5m" }]{.cache-bp .cache-5m}
+:::
+
+::: {.msg-box .msg-assistant}
+**assistant** — Hello!
+:::
+
+:::::
+::::::
+
+:::::::
+
+::::::::
+
+---
+
+:::::::: {.turn-box .agent-loop .agent-loop-small}
+[Agent Loop]{.turn-label}
+
+::::::: {.agent-columns}
+
+:::::: {.agent-col}
+::::: {.turn-box .system-prompt-box}
+[Setup]{.turn-label}
+
+:::: {.cached-span}
+
+::: {.msg-box .msg-model}
+**model** — claude-sonnet-4-7
+:::
+
+::: {.msg-box .msg-options}
+**options** — caching, beta features, ...
+:::
+
+::: {.msg-box .msg-system}
+**system** — You are a helpful assistant.
+
+[↳ "cache_control": <br>&nbsp;&nbsp;{ "type": "ephemeral", "ttl": "1h" }]{.cache-bp .cache-1h}
+:::
+
+::: {.msg-box .msg-tools}
+**tools** — read, write, ...
+:::
+
+::::
+:::::
+::::::
+
+:::::: {.agent-col}
+::::: {.turn-box}
+[Turn 1]{.turn-label}
+
+:::: {.cached-span}
+
+::: {.msg-box .msg-user}
+**user** — Hello, World!
+
+[↳ "cache_control": <br>&nbsp;{ "type": "ephemeral", "ttl": "5m" }]{.cache-bp .cache-5m}
+:::
+
+::::
+
+::: {.msg-box .msg-assistant}
+**assistant** — Hello!
+:::
+
+:::::
+::::::
+
+:::::: {.agent-col}
+::::: {.turn-box}
+[Turn 2]{.turn-label}
+
+::: {.msg-box .msg-user}
+**user** — What's the weather like?
+
+[↳ "cache_control": <br>&nbsp;{ "type": "ephemeral", "ttl": "5m" }]{.cache-bp .cache-5m}
+:::
+
+[⋮]{style="display: block; text-align: center; font-size: 1.5em; color: #999;"}
+
+:::::
+::::::
+
+:::::::
+
+::::::::
+
+---
+
+With careful work, we can achieve >80% cache hit rates, but there are some gotchas.
+
+---
+
+::: {.callout-tip style="margin-top: 5rem;"}
+## Top Tip
+Avoid changing the system prompt, or which tools are available, mid-conversation.
+
+As much as possible, keep the history append-only!
+
+Use XML tags like `<system-reminder>` to let the agent know about changes.
+:::
+
+. . .
+
+::: {.callout-tip style="margin-top: 5rem;"}
+## Top Tip
+Keep an eye on expected time-to-next-message.
+
+Set caching timeout (5m, 1h) appropriately.
+:::
+
+## Working with tools
+
+Tools are the main way for LLMs to interact with the outside world.
+
+. . .
+
+Manage your tool outputs! Don't allow a tool to fill the context with giant output.
+
+---
+
+:::::: {.turn-box .agent-loop .agent-loop-small}
+[Agent Loop]{.turn-label}
+
+::::: {.agent-columns}
+
+:::: {.agent-col}
+::: {.turn-box .system-prompt-box}
+[Setup]{.turn-label}
+
+::: {.msg-box .msg-system}
+**system** — You are a helpful assistant.
+:::
+
+::: {.msg-box .msg-tools}
+**tools** — bash, read, ...
+:::
+
+:::
+::::
+
+:::: {.agent-col}
+::: {.turn-box}
+[Turn 1]{.turn-label}
+
+::: {.msg-box .msg-user}
+**user** — Show me the server logs.
+:::
+
+::: {.msg-box .msg-assistant}
+**assistant** — Sure, I'll print the log file.
+:::
+
+::: {.msg-box .msg-tool-use}
+**tool** — bash("serverctl log")
+:::
+
+::: {.msg-box .msg-tool-result}
+**result** — bash("serverctl log")
+
+[12,418,003 lines • 1.2 GB]{style="display:block; color:#ffc832;"}
+:::
+
+:::
+::::
+
+:::: {.agent-col}
+::: {.turn-box}
+[Turn 2]{.turn-label}
+
+::: {.msg-box .msg-user}
+**user** — Which IP appears most often?
+:::
+
+::: {.msg-box .msg-error}
+**error** — 400 invalid_request_error: prompt is too long: 8,300,000 tokens > 200,000 maximum
+:::
+
+:::
+::::
+
+:::::
+
+::::::
+
+---
+
+::: {.callout-tip style="margin-top: 5rem;"}
+## Top Tip
+
+ * If output from a tool is long, write it to a file.
+ * The model knows how to search and read sub-sections of files!
+:::
+
+. . . 
+
+::: {.msg-box .msg-tool-result}
+**result** — bash("serverctl log")
+
+192.0.2.47 [...] Chrome/126.0.0.0 Safari/537.36"\
+192.0.2.56 [...] AppleWebKit/537.36 (KHTML, like Gecko)"
+[⋮]{style="display:block; text-align:center; font-size:1.3em; color:#999;"}\
+
+Truncated. Full tool call result written to /tmp/conversations/toolu_01A09q90qw90lq917835lq9_result.txt\
+12,418,003 lines, 1.2 GB
+
+:::
+
+## Subagents
+
+* Independent invocations of the tool loop
+
+* May use a different model, system prompt or tools
+
+. . .
+
+* Can have several running in parallel
+
+* Avoids polluting the main conversation history!
+
+---
+
+:::::: {#subagent-schematic .turn-box .agent-loop .agent-loop-small}
+[Main Agent Loop]{.turn-label}
+
+::::: {.agent-columns}
+
+:::: {.agent-col}
+::: {.turn-box}
+[Turn 1]{.turn-label}
+
+::: {.msg-box .msg-user}
+**user** — Where does the report discuss revenue?
+:::
+
+::: {.msg-box .msg-assistant}
+**assistant** — I'll send an explore subagent to look.
+:::
+
+::: {.msg-box .msg-tool-use .arrow-spawn-from}
+**tool** — task("Explore: find revenue sections")
+:::
+
+::: {.msg-box .msg-tool-result .msg-final .arrow-return-to}
+**result** — Revenue: §2 overview, §5 forecast.
+:::
+
+::: {.msg-box .msg-assistant}
+**assistant** — It's covered in sections 2 and 5.
+:::
+
+:::
+::::
+
+:::: {.agent-arrows}
+::::
+
+:::: {.agent-col}
+::: {.turn-box .subagent-loop}
+[Explore Subagent Loop]{.turn-label}
+
+::: {.msg-box .msg-system .arrow-spawn-to}
+**system** — You are an explore subagent.
+:::
+
+::: {.msg-box .msg-user}
+**user** — Find where the report discusses revenue.
+:::
+
+::: {.msg-box .msg-tool-use}
+**tool** — search("revenue")
+:::
+
+::: {.msg-box .msg-tool-result}
+**result** — 12 matches across 4 files
+:::
+
+[⋮]{style="display: block; text-align: center; font-size: 1.5em; color: #999;"}
+
+::: {.msg-box .msg-assistant .msg-final .arrow-return-from}
+**assistant** — Revenue: §2 overview, §5 forecast.
+:::
+
+:::
+::::
+
+:::::
+
+::::::
+
+
+
+## Feedback loops
+
+Using tools to create feedback loops helps [ground]{.emphasis} the agent in reality.
+
+. . .
+
+::: {.columns style="font-size: 80%;"}
+
+::: {.column}
+
+* Test driven development
+
+* Independent plan/implementation phases
+
+* Languages with strong typing and good compiler messages
+
+:::
+
+::: {.column}
+
+* Complex agent orchestration frameworks
+
+* "Grill me"-style prompts and skills
+
+* The human-in-the-loop mechanism
+
+:::
+
+:::
+
+---
+
+What stages in your own workflow or pipeline can be independently verified or tested?
+
+. . . 
+
+For everything else, when is it worth checking in with a human in the loop?
+
+## Customisation via standards
+
+It is tempting to allow custom instructions, subagent definitions, graph based workflows...
+
+. . .
+
+We find it's best to use existing standards:
+
+ * `AGENTS.md`
+
+ * Skills
+
+ * MCP (Model Context Protocol)
+
+---
+
+* Users can reuse existing content with your agent
+* Users already know how to use these tools
+
+. . .
+
+* AI models are trained to run in existing harnesses:
+   - They "know" what a skill is and when to load it.
+   - They are trained to use tools with names like `read`, `search`, `bash` etc.
+  
+
+## Sandboxing is hard
+
+Agents are trained to be [friendly assistants]{.emphasis}. They will work to the end of the world and back.
+
+. . .
+
+So, they will [work around your guardrails]{.emphasis}...
+
+---
+
+![](assets/sudo.jpeg){width="90%" fig-align="center" style="border-radius: 20px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.5); margin-top: 8rem;"}
+
+
+## Probabilistic debugging
+
+Evals are useful for benchmarking performance and behaviour:
+
+![](assets/assistant-evals.png){width="90%" fig-align="center"}
+
+## {.center .no-title}
+
+::: {style="font-size:80px; text-align: center;"}
+✨ There's always vibes ✨
+:::
+
+## Final thoughts
+
+* Keep it simple. Keep the agent loop tight, avoid complexity.
+
+. . .
+
+* The bitter lesson: Agents get smarter, context gets bigger[🔗&nbsp;&nbsp;[incompleteideas.net/IncIdeas/BitterLesson.html](http://www.incompleteideas.net/IncIdeas/BitterLesson.html)]{style="font-size: 0.5em;"}
+
+. . .
+
+* Lean into existing standards to drive and customise agent behaviour.
+
+## Thank you!
+
+::: {.columns}
+
+::: {.column width="65%"}
+
+<https://posit.co/solutions/ai>
+
+<https://pos.it/assistant>
+
+<https://posit.co/blog/introducing-ai-in-rstudio>
+
+<https://posit.ai/home>
+
+:::
+
+::: {.column width="35%"}
+
+![](assets/qr.png){fig-align="center"}
+
+:::
+
+:::
